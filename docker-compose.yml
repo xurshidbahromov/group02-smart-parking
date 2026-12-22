@@ -1,0 +1,64 @@
+services:
+  mysql:
+    image: mysql:8.4
+    container_name: group02-mysql
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: "${MYSQL_ROOT_PASSWORD:-ChangeRootPassword123!}"
+      MYSQL_DATABASE: "${MYSQL_DATABASE:-smart_parking_g2}"
+      MYSQL_USER: "${MYSQL_USER:-pythonuser}"
+      MYSQL_PASSWORD: "${MYSQL_PASSWORD:-ChangeUserPassword123!}"
+    ports:
+      - "127.0.0.1:3308:3306"
+    volumes:
+      - group02_mysql_data:/var/lib/mysql
+      - ./db/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - MYSQL_PWD="$$MYSQL_ROOT_PASSWORD" mysqladmin ping -h 127.0.0.1 -u root --silent
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+
+  phpmyadmin:
+    image: phpmyadmin:latest
+    container_name: group02-phpmyadmin
+    restart: unless-stopped
+    environment:
+      PMA_HOST: mysql
+      PMA_PORT: 3306
+    ports:
+      - "127.0.0.1:8087:80"
+    depends_on:
+      mysql:
+        condition: service_healthy
+
+  dashboard:
+    build: .
+    container_name: group02-smart-parking
+    restart: unless-stopped
+    environment:
+      MQTT_BROKER: "${MQTT_BROKER:-host.docker.internal}"
+      MQTT_PORT: "${MQTT_PORT:-1883}"
+      MQTT_USERNAME: "${MQTT_USERNAME:-}"
+      MQTT_PASSWORD: "${MQTT_PASSWORD:-}"
+      MQTT_TOPIC_PREFIX: "group02"
+      DB_BACKEND: "mysql"
+      MYSQL_HOST: "mysql"
+      MYSQL_PORT: "3306"
+      MYSQL_USER: "${MYSQL_USER:-pythonuser}"
+      MYSQL_PASSWORD: "${MYSQL_PASSWORD:-ChangeUserPassword123!}"
+      MYSQL_DATABASE: "${MYSQL_DATABASE:-smart_parking_g2}"
+      NEARLY_FULL_PCT: "${NEARLY_FULL_PCT:-85.0}"
+      CRITICAL_FULL_PCT: "${CRITICAL_FULL_PCT:-95.0}"
+      EXCESSIVE_QUEUE_VEHICLES: "${EXCESSIVE_QUEUE_VEHICLES:-8}"
+    ports:
+      - "127.0.0.1:5005:5000"
+    depends_on:
+      mysql:
+        condition: service_healthy
+
+volumes:
+  group02_mysql_data:

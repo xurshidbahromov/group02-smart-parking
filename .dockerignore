@@ -1,0 +1,13 @@
+.git
+.venv
+.pytest_cache
+__pycache__
+.env
+.aider*
+tests/
+docs/
+rag_docs/
+agent.py
+knowledge.json
+rag_context.md
+Jenkinsfile
