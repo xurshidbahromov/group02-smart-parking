@@ -58,8 +58,7 @@ def create_app(
         return render_template("index.html", group_prefix=cfg.mqtt_topic_prefix)
 
     @app.get("/health")
-    def health() -> Any:
-        """HTTP readiness endpoint (does NOT require live MQTT messages)."""
+    def health() -> Response:
         return jsonify(
             {
                 "status": "ok",
@@ -70,7 +69,7 @@ def create_app(
         ), 200
 
     @app.get("/api/status")
-    def api_status() -> Any:
+    def api_status() -> Response:
         payload = state.get_status_snapshot()
         payload["config"] = cfg.to_public_dict()
         return jsonify(payload), 200
