@@ -113,6 +113,7 @@ class ParkingZone:
         self.prev_exit_count = exit_c
         self.latest = reading
         self.last_received_monotonic = time.monotonic()
+        self.message_count += 1
 
     def period_entry_change(self) -> int:
         return 0 if self.latest is None or self.first_entry_count is None else max(0, int(self.latest.telemetry["entry_count"]) - self.first_entry_count)
