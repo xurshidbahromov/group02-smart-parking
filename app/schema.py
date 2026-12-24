@@ -63,7 +63,6 @@ TELEMETRY_FIELDS: tuple[FieldSpec, ...] = (
 TELEMETRY_FIELD_MAP: dict[str, FieldSpec] = {f.key: f for f in TELEMETRY_FIELDS}
 REQUIRED_TELEMETRY_KEYS: tuple[str, ...] = tuple(f.key for f in TELEMETRY_FIELDS)
 
-
 def is_supported_topic(topic: str, prefix: str = GROUP_PREFIX) -> bool:
     """Return True only for Group 2 parking device topics (e.g. group02/parking/zone01)."""
     if not isinstance(topic, str) or not topic.startswith(f"{prefix}/"):
