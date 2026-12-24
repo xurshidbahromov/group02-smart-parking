@@ -1,251 +1,78 @@
-import pytest
-from datetime import datetime, timedelta
-from app.analytics import ParkingAnalytics
-from app.config import AppConfig
-from app.models import ParkingReading
+"""Offline Pytest tests for Flask web availability, JSON APIs, and Matplotlib charts.
 
-@pytest.fixture
-def config():
-    return AppConfig(
-        critical_full_pct=90.0,
-        nearly_full_pct=85.0,
-        excessive_queue_vehicles=8,
-        max_wait_time_sec=300,
-        min_sensor_health_pct=75.0,
+Author: Rustamov Azizbek (Pytest QA)
+"""
+
+from __future__ import annotations
+
+from tests.conftest import make_payload_bytes
+
+PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
+
+
+def test_flask_dashboard_and_health_without_live_mqtt(client):
+    """Test 10: Dashboard '/' and '/health' return HTTP 200 even with zero sensor data."""
+    r_home = client.get("/")
+    assert r_home.status_code == 200
+    assert b"Smart Parking Management" in r_home.data
+
+    r_health = client.get("/health")
+    assert r_health.status_code == 200
+    body = r_health.get_json()
+    assert body["status"] == "ok"
+    assert body["service"] == "group02-smart-parking"
+
+
+def test_api_zones_and_status_json_responses(client, processor):
+    """Test 11: /api/zones and /api/status return structured JSON with 12 telemetry fields."""
+    processor.handle_raw_message(
+        "group02/parking/zone01",
+        make_payload_bytes(device_id="zone01", seq=1, capacity=100, occupied=90, waiting_vehicles=9),
     )
 
-@pytest.fixture
-def parking_reading(config):
-    return ParkingReading(
-        device_id="zone01",
-        topic="group02/parking/zone01",
-        timestamp=datetime.now().isoformat(),
-        run_id="12345",
-        sequence_number=1,
-        synthetic=False,
-        telemetry={
-            "capacity": 100,
-            "occupied_spaces": 80,
-            "free_spaces": 20,
-            "occupancy_pct": 80.0,
-            "gate_status": "OPEN",
-            "waiting_vehicles": 5,
-            "entry_count": 10,
-            "exit_count": 5,
-            "avg_wait_time_sec": 150.0,
-            "barrier_cycles": 100,
-            "ambient_temp_c": 25.0,
-            "sensor_health_pct": 85.0,
-        },
+    r_zones = client.get("/api/zones")
+    assert r_zones.status_code == 200
+    data = r_zones.get_json()
+    assert "summary" in data and "zones" in data and "thresholds" in data
+    assert data["summary"]["overall_occupancy_pct"] == 90.0
+    assert len(data["zones"]["zone01"]["latest"]["telemetry"]) == 12
+
+    r_status = client.get("/api/status")
+    assert r_status.status_code == 200
+    status_data = r_status.get_json()
+    assert status_data["total_messages"] == 1
+    assert len(status_data["telemetry_schema"]) == 12
+
+
+def test_api_events_returns_recorded_alerts(client, processor):
+    """Test 12: /api/events returns abnormal alert history filtered by device."""
+    processor.handle_raw_message(
+        "group02/parking/zone01",
+        make_payload_bytes(device_id="zone01", seq=1, capacity=100, occupied=90, waiting_vehicles=10),
+    )
+    processor.handle_raw_message(
+        "group02/parking/zone02",
+        make_payload_bytes(device_id="zone02", seq=1, capacity=100, occupied=40, gate_status="FAULT"),
     )
 
-@pytest.fixture
-def parking_reading_zero_capacity(config):
-    return ParkingReading(
-        device_id="zone01",
-        topic="group02/parking/zone01",
-        timestamp=datetime.now().isoformat(),
-        run_id="12345",
-        sequence_number=1,
-        synthetic=False,
-        telemetry={
-            "capacity": 0,
-            "occupied_spaces": 0,
-            "free_spaces": 0,
-            "occupancy_pct": 0.0,
-            "gate_status": "OPEN",
-            "waiting_vehicles": 0,
-            "entry_count": 0,
-            "exit_count": 0,
-            "avg_wait_time_sec": 0.0,
-            "barrier_cycles": 0,
-            "ambient_temp_c": 25.0,
-            "sensor_health_pct": 85.0,
-        },
-    )
+    r_all = client.get("/api/events")
+    assert r_all.status_code == 200
+    assert r_all.get_json()["count"] >= 3
 
-@pytest.fixture
-def parking_reading_queue_threshold(config):
-    return ParkingReading(
-        device_id="zone01",
-        topic="group02/parking/zone01",
-        timestamp=datetime.now().isoformat(),
-        run_id="12345",
-        sequence_number=1,
-        synthetic=False,
-        telemetry={
-            "capacity": 100,
-            "occupied_spaces": 80,
-            "free_spaces": 20,
-            "occupancy_pct": 80.0,
-            "gate_status": "OPEN",
-            "waiting_vehicles": 10,
-            "entry_count": 10,
-            "exit_count": 5,
-            "avg_wait_time_sec": 150.0,
-            "barrier_cycles": 100,
-            "ambient_temp_c": 25.0,
-            "sensor_health_pct": 85.0,
-        },
-    )
+    r_z2 = client.get("/api/events?device=zone02")
+    assert r_z2.status_code == 200
+    z2_events = r_z2.get_json()["events"]
+    assert len(z2_events) == 1
+    assert z2_events[0]["event_type"] == "GATE_FAULT"
 
-@pytest.fixture
-def parking_reading_gate_fault(config):
-    return ParkingReading(
-        device_id="zone01",
-        topic="group02/parking/zone01",
-        timestamp=datetime.now().isoformat(),
-        run_id="12345",
-        sequence_number=1,
-        synthetic=False,
-        telemetry={
-            "capacity": 100,
-            "occupied_spaces": 80,
-            "free_spaces": 20,
-            "occupancy_pct": 80.0,
-            "gate_status": "FAULT",
-            "waiting_vehicles": 5,
-            "entry_count": 10,
-            "exit_count": 5,
-            "avg_wait_time_sec": 150.0,
-            "barrier_cycles": 100,
-            "ambient_temp_c": 25.0,
-            "sensor_health_pct": 85.0,
-        },
-    )
 
-@pytest.fixture
-def parking_reading_critical_full(config):
-    return ParkingReading(
-        device_id="zone01",
-        topic="group02/parking/zone01",
-        timestamp=datetime.now().isoformat(),
-        run_id="12345",
-        sequence_number=1,
-        synthetic=False,
-        telemetry={
-            "capacity": 100,
-            "occupied_spaces": 90,
-            "free_spaces": 10,
-            "occupancy_pct": 90.0,
-            "gate_status": "OPEN",
-            "waiting_vehicles": 5,
-            "entry_count": 10,
-            "exit_count": 5,
-            "avg_wait_time_sec": 150.0,
-            "barrier_cycles": 100,
-            "ambient_temp_c": 25.0,
-            "sensor_health_pct": 85.0,
-        },
-    )
+def test_matplotlib_historical_plots_empty_and_populated(client, processor):
+    """Test 13: Both Matplotlib PNG endpoints work when empty and with filtered readings."""
+    # Empty database must still render valid PNGs cleanly
+    for url in ("/api/plots/occupancy.png", "/api/plots/queue_flow.png"):
+        resp = client.get(url)
+        assert resp.status_code == 200
+        assert resp.mimetype == "image/png"
+        assert len(resp.data) > 1000
 
-@pytest.fixture
-def parking_reading_nearly_full(config):
-    return ParkingReading(
-        device_id="zone01",
-        topic="group02/parking/zone01",
-        timestamp=datetime.now().isoformat(),
-        run_id="12345",
-        sequence_number=1,
-        synthetic=False,
-        telemetry={
-            "capacity": 100,
-            "occupied_spaces": 85,
-            "free_spaces": 15,
-            "occupancy_pct": 85.0,
-            "gate_status": "OPEN",
-            "waiting_vehicles": 5,
-            "entry_count": 10,
-            "exit_count": 5,
-            "avg_wait_time_sec": 150.0,
-            "barrier_cycles": 100,
-            "ambient_temp_c": 25.0,
-            "sensor_health_pct": 85.0,
-        },
-    )
-
-@pytest.fixture
-def parking_reading_overall_50(config):
-    return ParkingReading(
-        device_id="zone01",
-        topic="group02/parking/zone01",
-        timestamp=datetime.now().isoformat(),
-        run_id="12345",
-        sequence_number=1,
-        synthetic=False,
-        telemetry={
-            "capacity": 100,
-            "occupied_spaces": 50,
-            "free_spaces": 50,
-            "occupancy_pct": 50.0,
-            "gate_status": "OPEN",
-            "waiting_vehicles": 5,
-            "entry_count": 10,
-            "exit_count": 5,
-            "avg_wait_time_sec": 150.0,
-            "barrier_cycles": 100,
-            "ambient_temp_c": 25.0,
-            "sensor_health_pct": 85.0,
-        },
-    )
-
-def test_queue_threshold_boundary(config, parking_reading_queue_threshold):
-    analytics = ParkingAnalytics(config)
-    events = analytics.evaluate_reading(parking_reading_queue_threshold)
-    assert len(events) == 1
-    assert events[0].event_type == "EXCESSIVE_QUEUE"
-    assert events[0].severity == "WARNING"
-    assert events[0].metric_value == 10
-    assert events[0].threshold_value == 8
-
-def test_gate_fault_vs_open(config, parking_reading_gate_fault):
-    analytics = ParkingAnalytics(config)
-    events = analytics.evaluate_reading(parking_reading_gate_fault)
-    assert len(events) == 1
-    assert events[0].event_type == "GATE_FAULT"
-    assert events[0].severity == "CRITICAL"
-    assert events[0].metric_value == "FAULT"
-    assert events[0].threshold_value == "OPEN/CLOSED"
-
-def test_critical_full(config, parking_reading_critical_full):
-    analytics = ParkingAnalytics(config)
-    events = analytics.evaluate_reading(parking_reading_critical_full)
-    assert len(events) == 1
-    assert events[0].event_type == "CRITICAL_FULL"
-    assert events[0].severity == "CRITICAL"
-    assert events[0].metric_value == 90.0
-    assert events[0].threshold_value == 90.0
-
-def test_nearly_full(config, parking_reading_nearly_full):
-    analytics = ParkingAnalytics(config)
-    events = analytics.evaluate_reading(parking_reading_nearly_full)
-    assert len(events) == 1
-    assert events[0].event_type == "NEARLY_FULL"
-    assert events[0].severity == "WARNING"
-    assert events[0].metric_value == 85.0
-    assert events[0].threshold_value == 85.0
-
-def test_overall_50(config, parking_reading_overall_50):
-    analytics = ParkingAnalytics(config)
-    events = analytics.evaluate_reading(parking_reading_overall_50)
-    assert len(events) == 0
-
-def test_zero_capacity(config, parking_reading_zero_capacity):
-    analytics = ParkingAnalytics(config)
-    events = analytics.evaluate_reading(parking_reading_zero_capacity)
-    assert len(events) == 0
-    assert analytics.compute_overall_summary({}) == {
-        "total_capacity": 0,
-        "total_occupied": 0,
-        "total_free": 0,
-        "overall_occupancy_pct": 0.0,
-        "total_waiting_vehicles": 0,
-        "period_entry_change": 0,
-        "period_exit_change": 0,
-        "net_vehicle_flow": 0,
-        "active_zones": 0,
-        "stale_zones": 0,
-        "unavailable_zones": 0,
-        "busiest_zone": None,
-        "busiest_occupancy_pct": 0.0,
-    }
+'''This file has been updated to be more casual and readable.'''

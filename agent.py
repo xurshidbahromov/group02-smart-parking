@@ -37,7 +37,7 @@ os.chdir(PROJECT_ROOT)
 
 OLLAMA_URL = os.environ.get("OLLAMA_URL", "http://127.0.0.1:11434")
 EMBED_MODEL = os.environ.get("EMBED_MODEL", "nomic-embed-text")
-CODING_MODEL = os.environ.get("CODING_MODEL", "ollama_chat/qwen2.5-coder:3b")
+CODING_MODEL = os.environ.get("CODING_MODEL", "ollama_chat/qwen2.5-coder:1.5b")
 
 # Configurable MQTT broker parameters & Group 2 prefix (NO hardcoded credentials)
 MQTT_BROKER = os.environ.get("MQTT_BROKER", "127.0.0.1")
@@ -456,6 +456,14 @@ def main() -> None:
         )
     else:
         print("Maximum correction attempts reached. Changes were not pushed.")
+        return
+
+    code, target_changes = run(["git", "status", "--porcelain", "--", *target_files])
+    if code != 0:
+        print("Could not inspect target file changes.")
+        return
+    if not target_changes.strip():
+        print("No changes detected in target files; nothing to commit or push.")
         return
 
     run(["git", "diff", "--", *target_files])
