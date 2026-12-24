@@ -1,0 +1,655 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Smart Parking Management — Group 02</title>
+  <style>
+    :root {
+      --bg: #e6ebf2;
+      --panel: rgba(247, 249, 252, 0.90);
+      --panel-solid: #f7f9fc;
+      --panel-alt: #edf1f7;
+      --border: #cfd7e3;
+      --divider: #dfe5ef;
+      --ink: #0f172a;
+      --muted: #475569;
+      --dim: #64748b;
+      --accent: #1d4ed8;
+      --green: #0f766e;
+      --amber: #b45309;
+      --red: #be123c;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background:
+        radial-gradient(ellipse 75% 38% at 50% -8%, rgba(29, 78, 216, 0.08), transparent 62%),
+        var(--bg);
+      color: var(--ink);
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", Roboto, sans-serif;
+      font-size: 14px;
+      line-height: 1.45;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .container {
+      max-width: 1280px;
+      margin: 0 auto;
+      padding: 24px 20px 44px;
+    }
+
+    .box {
+      background: var(--panel);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      box-shadow:
+        0 1px 2px rgba(15, 23, 42, 0.04),
+        inset 0 1px 0 rgba(255, 255, 255, 0.75);
+    }
+
+    /* Header */
+    .header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 12px;
+      margin-bottom: 20px;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .bay-mark {
+      width: 34px;
+      height: 34px;
+      border-radius: 8px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      display: grid;
+      place-items: center;
+      flex-shrink: 0;
+    }
+
+    .header h1 {
+      margin: 0;
+      font-size: 19px;
+      font-weight: 600;
+      letter-spacing: -0.35px;
+      color: var(--ink);
+    }
+
+    .header-sub {
+      font-size: 12.5px;
+      color: var(--muted);
+      margin-top: 2px;
+    }
+
+    .header-sub code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 11.5px;
+      color: var(--ink);
+      background: var(--panel-alt);
+      padding: 1px 6px;
+      border-radius: 4px;
+    }
+
+    .status-bar {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 8px 14px;
+      font-size: 12.5px;
+    }
+
+    .status-left {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-weight: 500;
+    }
+
+    .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--amber);
+    }
+    .dot.connected { background: var(--green); }
+    .dot.disconnected { background: var(--red); }
+
+    .status-counts {
+      color: var(--muted);
+      border-left: 1px solid var(--border);
+      padding-left: 12px;
+      font-size: 12px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* Summary Row */
+    .summary {
+      display: grid;
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+      gap: 12px;
+      margin-bottom: 20px;
+    }
+
+    .kpi {
+      padding: 16px 18px;
+    }
+
+    .kpi-label {
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    .kpi-val {
+      font-size: 26px;
+      font-weight: 600;
+      letter-spacing: -0.6px;
+      margin: 6px 0 4px;
+      color: var(--ink);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .kpi-sub {
+      font-size: 12px;
+      color: var(--muted);
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* Section Label */
+    .sec-title {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      margin: 0 0 10px;
+    }
+    .sec-title h2 { margin: 0; font-size: 15px; font-weight: 600; }
+    .sec-title span { font-size: 12px; color: var(--muted); }
+
+    /* 3 Zones */
+    .zones-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 14px;
+      margin-bottom: 20px;
+    }
+
+    .zone-card {
+      padding: 16px 18px 14px;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .zone-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+
+    .zone-name { font-size: 15.5px; font-weight: 600; }
+    .zone-topic {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 11px;
+      color: var(--muted);
+      margin-top: 2px;
+    }
+
+    .tags { display: flex; gap: 6px; }
+    .tag {
+      font-size: 11.5px;
+      font-weight: 500;
+      padding: 2px 8px;
+      border-radius: 5px;
+      background: var(--panel-alt);
+      border: 1px solid var(--border);
+      color: var(--muted);
+      font-variant-numeric: tabular-nums;
+    }
+    .tag.online { color: var(--green); background: #e6f5f2; border-color: #b7e1da; }
+    .tag.stale { color: var(--amber); background: #fdf3e3; border-color: #f2d3a1; }
+    .tag.unavailable { color: var(--red); background: #fce9ee; border-color: #f3bcc9; }
+    .tag.fault { color: var(--red); background: #fce9ee; border-color: #f3bcc9; }
+
+    .meter-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      margin-bottom: 7px;
+      font-variant-numeric: tabular-nums;
+    }
+    .zone-free { font-size: 19px; font-weight: 600; }
+    .zone-free span { font-size: 12.5px; font-weight: 400; color: var(--muted); margin-left: 4px; }
+    .zone-pct { font-size: 13px; color: var(--muted); font-weight: 500; }
+
+    .bar {
+      height: 5px;
+      background: var(--panel-alt);
+      border-radius: 3px;
+      overflow: hidden;
+      margin-bottom: 12px;
+    }
+    .bar-fill { height: 100%; width: 0%; background: var(--accent); }
+    .bar-fill.warn { background: var(--amber); }
+    .bar-fill.crit { background: var(--red); }
+
+    .fields {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      column-gap: 16px;
+      border-top: 1px solid var(--divider);
+      padding-top: 6px;
+    }
+
+    .row {
+      display: flex;
+      justify-content: space-between;
+      gap: 6px;
+      padding: 5px 0;
+      border-bottom: 1px solid var(--divider);
+      font-size: 12.5px;
+    }
+    .row:nth-last-child(-n+2) { border-bottom: none; }
+    .k { color: var(--muted); }
+    .v { font-weight: 500; color: var(--ink); font-variant-numeric: tabular-nums; }
+    .v.warn { color: var(--amber); }
+    .v.crit { color: var(--red); }
+
+    .zone-foot {
+      margin-top: auto;
+      padding-top: 9px;
+      border-top: 1px solid var(--divider);
+      display: flex;
+      justify-content: space-between;
+      font-size: 11.5px;
+      color: var(--muted);
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* Bottom Grid */
+    .bottom {
+      display: grid;
+      grid-template-columns: minmax(0, 1.55fr) minmax(300px, 1fr);
+      gap: 14px;
+      align-items: start;
+    }
+
+    .panel-head {
+      padding: 14px 16px;
+      border-bottom: 1px solid var(--divider);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+    .panel-head h2 { margin: 0; font-size: 14.5px; font-weight: 600; }
+
+    .controls { display: flex; gap: 8px; flex-wrap: wrap; }
+
+    select, button {
+      font-family: inherit;
+      font-size: 12.5px;
+      color: var(--ink);
+      background: var(--panel-solid);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 5px 10px;
+      cursor: pointer;
+    }
+    button {
+      background: var(--ink);
+      border-color: var(--ink);
+      color: #f8fafc;
+      font-weight: 500;
+    }
+
+    .charts {
+      padding: 14px;
+      display: grid;
+      gap: 12px;
+    }
+    .chart-box {
+      border: 1px solid var(--divider);
+      border-radius: 8px;
+      overflow: hidden;
+      background: var(--panel-solid);
+    }
+    .chart-box img { display: block; width: 100%; height: auto; }
+
+    .events {
+      max-height: 620px;
+      overflow-y: auto;
+    }
+
+    .ev {
+      padding: 11px 16px;
+      border-bottom: 1px solid var(--divider);
+      border-left: 3px solid var(--amber);
+    }
+    .ev.critical { border-left-color: var(--red); }
+    .ev:last-child { border-bottom: none; }
+
+    .ev-top {
+      display: flex;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 2px;
+    }
+    .ev-title { font-size: 12.5px; font-weight: 600; }
+    .ev-time { font-size: 11.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
+    .ev-msg { font-size: 12px; color: var(--muted); }
+
+    .empty {
+      padding: 28px 16px;
+      text-align: center;
+      color: var(--muted);
+      font-size: 12.5px;
+    }
+
+    .panel-foot {
+      padding: 10px 16px;
+      border-top: 1px solid var(--divider);
+      background: var(--panel-alt);
+      font-size: 11.5px;
+      color: var(--muted);
+      font-variant-numeric: tabular-nums;
+      border-radius: 0 0 10px 10px;
+    }
+
+    .footer {
+      margin-top: 20px;
+      font-size: 12px;
+      color: var(--muted);
+      display: flex;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    @media (max-width: 1040px) {
+      .summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .zones-grid { grid-template-columns: 1fr; }
+      .bottom { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+<div class="container">
+  <header class="header">
+    <div class="brand">
+      <!-- Minimal architectural 3-bay parking stall emblem -->
+      <div class="bay-mark" aria-hidden="true">
+        <svg width="20" height="20" viewBox="0 0 20 20" fill="none">
+          <path d="M2 16V4M8 16V4M14 16V4M18 16V4" stroke="#94a3b8" stroke-width="1.4" stroke-linecap="round"/>
+          <rect x="3.7" y="5.5" width="2.6" height="9" rx="1" fill="#0f172a"/>
+          <rect x="9.7" y="5.5" width="2.6" height="9" rx="1" fill="#1d4ed8"/>
+          <circle cx="16" cy="10" r="1.4" fill="#0f766e"/>
+        </svg>
+      </div>
+      <div>
+        <h1>Smart Parking Management</h1>
+        <div class="header-sub">Group 02 — <code>{{ group_prefix }}/#</code></div>
+      </div>
+    </div>
+
+    <div class="box status-bar">
+      <div class="status-left">
+        <span id="connDot" class="dot"></span>
+        <span id="connText">Connecting</span>
+      </div>
+      <div class="status-counts" id="msgStats">0 ok, 0 dup, 0 err</div>
+    </div>
+  </header>
+
+  <section class="summary">
+    <div class="box kpi">
+      <div class="kpi-label">Available spaces</div>
+      <div class="kpi-val" id="kpiFree">—</div>
+      <div class="kpi-sub" id="kpiSpaces">Occupied: —</div>
+    </div>
+    <div class="box kpi">
+      <div class="kpi-label">Overall occupancy</div>
+      <div class="kpi-val" id="kpiOcc">—</div>
+      <div class="kpi-sub" id="kpiBusiest">Busiest: —</div>
+    </div>
+    <div class="box kpi">
+      <div class="kpi-label">Waiting queue</div>
+      <div class="kpi-val" id="kpiQueue">—</div>
+      <div class="kpi-sub">All zones</div>
+    </div>
+    <div class="box kpi">
+      <div class="kpi-label">Entry / exit change</div>
+      <div class="kpi-val" id="kpiFlow">—</div>
+      <div class="kpi-sub" id="kpiNet">Net flow: —</div>
+    </div>
+    <div class="box kpi">
+      <div class="kpi-label">Active zones</div>
+      <div class="kpi-val" id="kpiZones">0 / 3</div>
+      <div class="kpi-sub" id="kpiLastUpdate">Waiting for data</div>
+    </div>
+  </section>
+
+  <div class="sec-title">
+    <h2>Parking zones</h2>
+    <span>12 telemetry fields per device</span>
+  </div>
+  <section class="zones-grid" id="zonesGrid"></section>
+
+  <section class="bottom">
+    <div class="box">
+      <div class="panel-head">
+        <h2>Historical charts</h2>
+        <div class="controls">
+          <select id="plotDevice" aria-label="Zone filter">
+            <option value="all">All zones</option>
+            <option value="zone01">zone01</option>
+            <option value="zone02">zone02</option>
+            <option value="zone03">zone03</option>
+          </select>
+          <select id="plotMinutes" aria-label="Time range">
+            <option value="5">Last 5 min</option>
+            <option value="15">Last 15 min</option>
+            <option value="60" selected>Last 60 min</option>
+            <option value="all">All time</option>
+          </select>
+          <button type="button" onclick="refreshPlots()">Update</button>
+        </div>
+      </div>
+      <div class="charts">
+        <div class="chart-box"><img id="imgOcc" alt="Occupancy chart" /></div>
+        <div class="chart-box"><img id="imgQueue" alt="Queue and flow chart" /></div>
+      </div>
+    </div>
+
+    <div class="box">
+      <div class="panel-head">
+        <h2>Event history</h2>
+        <span style="font-size:12px;color:var(--muted);" id="eventCount">0 recorded</span>
+      </div>
+      <div class="events" id="eventsList">
+        <div class="empty">No abnormal conditions recorded yet.</div>
+      </div>
+      <div class="panel-foot" id="thresholdInfo">Thresholds loading…</div>
+    </div>
+  </section>
+
+  <footer class="footer">
+    <span>Synthetic classroom simulation — educational use only.</span>
+    <span>Group 02 Smart Parking Management</span>
+  </footer>
+</div>
+
+<script>
+const FIELD_DEFS = [
+  ["capacity", "Capacity", ""],
+  ["occupied_spaces", "Occupied", ""],
+  ["free_spaces", "Free", ""],
+  ["occupancy_pct", "Occupancy", "%"],
+  ["gate_status", "Gate", ""],
+  ["waiting_vehicles", "Queue", "veh"],
+  ["entry_count", "Entries", ""],
+  ["exit_count", "Exits", ""],
+  ["avg_wait_time_sec", "Avg wait", "s"],
+  ["barrier_cycles", "Cycles", ""],
+  ["ambient_temp_c", "Ambient", "°C"],
+  ["sensor_health_pct", "Health", "%"]
+];
+
+function fmtVal(val, unit) {
+  if (val === undefined || val === null) return "—";
+  return unit ? `${val} ${unit}` : `${val}`;
+}
+
+function fmtShortTime(iso) {
+  if (!iso) return "—";
+  const d = new Date(iso);
+  return isNaN(d.getTime()) ? iso : d.toLocaleTimeString();
+}
+
+function renderZones(zones, thresholds) {
+  const grid = document.getElementById("zonesGrid");
+  const keys = Object.keys(zones).sort();
+  grid.innerHTML = keys.map(devId => {
+    const z = zones[devId];
+    const latest = z.latest;
+    const t = latest ? latest.telemetry : {};
+    const pct = latest ? Number(t.occupancy_pct || 0) : 0;
+    const barClass = pct >= thresholds.critical_full_pct ? "crit" : (pct >= thresholds.nearly_full_pct ? "warn" : "");
+    const statusLabel = z.status === "online"
+      ? `Online ${z.age_seconds}s`
+      : (z.status === "stale" ? `Stale ${z.age_seconds}s` : "Offline");
+
+    const gate = (t.gate_status || "").toUpperCase();
+    const gateHtml = gate ? `<span class="tag ${gate === "FAULT" ? "fault" : ""}">${gate.toLowerCase()}</span>` : "";
+
+    return `
+      <article class="box zone-card">
+        <div class="zone-head">
+          <div>
+            <div class="zone-name">Zone ${devId.replace("zone", "")}</div>
+            <div class="zone-topic">${z.topic}</div>
+          </div>
+          <div class="tags">
+            ${gateHtml}
+            <span class="tag ${z.status}">${statusLabel}</span>
+          </div>
+        </div>
+
+        <div class="meter-row">
+          <div class="zone-free">${latest ? t.free_spaces : "—"}<span>free of ${latest ? t.capacity : "—"}</span></div>
+          <div class="zone-pct">${latest ? pct.toFixed(1) + "%" : "—"}</div>
+        </div>
+        <div class="bar"><div class="bar-fill ${barClass}" style="width:${Math.min(100, Math.max(0, pct))}%"></div></div>
+
+        <div class="fields">
+          ${FIELD_DEFS.map(([k, label, unit]) => {
+            let cls = "";
+            if (k === "waiting_vehicles" && Number(t[k]) >= thresholds.excessive_queue_vehicles) cls = "warn";
+            if (k === "gate_status" && gate === "FAULT") cls = "crit";
+            if (k === "occupancy_pct" && pct >= thresholds.critical_full_pct) cls = "crit";
+            else if (k === "occupancy_pct" && pct >= thresholds.nearly_full_pct) cls = "warn";
+            return `<div class="row"><span class="k">${label}</span><span class="v ${cls}">${fmtVal(t[k], unit)}</span></div>`;
+          }).join("")}
+        </div>
+
+        <div class="zone-foot">
+          <span>seq ${latest ? latest.sequence_number : "—"}</span>
+          <span>+${z.period_entry_change} in / -${z.period_exit_change} out</span>
+        </div>
+      </article>
+    `;
+  }).join("");
+}
+
+function renderEvents(events) {
+  const box = document.getElementById("eventsList");
+  document.getElementById("eventCount").textContent = `${events.length} recorded`;
+  if (!events || events.length === 0) {
+    box.innerHTML = `<div class="empty">No abnormal conditions recorded yet.</div>`;
+    return;
+  }
+  box.innerHTML = events.slice(0, 25).map(ev => {
+    const isCrit = (ev.severity || "").toLowerCase() === "critical";
+    return `
+      <div class="ev ${isCrit ? "critical" : ""}">
+        <div class="ev-top">
+          <span class="ev-title">${ev.device_id} — ${ev.event_type.replaceAll("_", " ")}</span>
+          <span class="ev-time">${fmtShortTime(ev.recorded_at || ev.timestamp)}</span>
+        </div>
+        <div class="ev-msg">${ev.message}</div>
+      </div>
+    `;
+  }).join("");
+}
+
+function refreshPlots() {
+  const dev = document.getElementById("plotDevice").value;
+  const mins = document.getElementById("plotMinutes").value;
+  const bust = Date.now();
+  document.getElementById("imgOcc").src = `/api/plots/occupancy.png?device=${encodeURIComponent(dev)}&minutes=${encodeURIComponent(mins)}&t=${bust}`;
+  document.getElementById("imgQueue").src = `/api/plots/queue_flow.png?device=${encodeURIComponent(dev)}&minutes=${encodeURIComponent(mins)}&t=${bust}`;
+}
+
+async function refreshLive() {
+  try {
+    const [zRes, eRes] = await Promise.all([
+      fetch("/api/zones", { cache: "no-store" }),
+      fetch("/api/events?limit=25", { cache: "no-store" })
+    ]);
+    if (!zRes.ok) throw new Error("zones api failed");
+    const zData = await zRes.json();
+    const eData = eRes.ok ? await eRes.json() : { events: [] };
+
+    const st = zData.status;
+    const sum = zData.summary;
+    const th = zData.thresholds;
+
+    const dot = document.getElementById("connDot");
+    dot.className = "dot " + (st.connection === "connected" ? "connected" : (st.connection === "disconnected" ? "disconnected" : ""));
+    document.getElementById("connText").textContent = `Broker ${st.connection}`;
+    document.getElementById("msgStats").textContent = `${st.total_messages} ok, ${st.duplicate_messages} dup, ${st.malformed_messages} err`;
+
+    document.getElementById("kpiFree").textContent = sum.total_capacity > 0 ? sum.total_free : "—";
+    document.getElementById("kpiSpaces").textContent = `Occupied: ${sum.total_occupied} / ${sum.total_capacity}`;
+    document.getElementById("kpiOcc").textContent = `${sum.overall_occupancy_pct}%`;
+    document.getElementById("kpiBusiest").textContent = sum.busiest_zone ? `Busiest: ${sum.busiest_zone} (${sum.busiest_occupancy_pct}%)` : "Busiest: —";
+    document.getElementById("kpiQueue").textContent = `${sum.total_waiting_vehicles}`;
+    document.getElementById("kpiFlow").textContent = `+${sum.period_entry_change} / -${sum.period_exit_change}`;
+    document.getElementById("kpiNet").textContent = `Net flow: ${sum.net_vehicle_flow >= 0 ? "+" : ""}${sum.net_vehicle_flow}`;
+    document.getElementById("kpiZones").textContent = `${sum.active_zones} / ${Object.keys(zData.zones).length}`;
+    document.getElementById("kpiLastUpdate").textContent = `Updated ${new Date().toLocaleTimeString()}`;
+
+    document.getElementById("thresholdInfo").textContent =
+      `Thresholds: nearly full >= ${th.nearly_full_pct}%, critical >= ${th.critical_full_pct}%, queue >= ${th.excessive_queue_vehicles}, stale > ${th.stale_after_seconds}s`;
+
+    renderZones(zData.zones, th);
+    renderEvents(eData.events);
+  } catch (err) {
+    document.getElementById("connDot").className = "dot disconnected";
+    document.getElementById("connText").textContent = "Server unreachable";
+  }
+}
+
+document.getElementById("plotDevice").addEventListener("change", refreshPlots);
+document.getElementById("plotMinutes").addEventListener("change", refreshPlots);
+
+refreshLive();
+refreshPlots();
+setInterval(refreshLive, 2000);
+setInterval(refreshPlots, 15000);
+</script>
+</body>
+</html>
