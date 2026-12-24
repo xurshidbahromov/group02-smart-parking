@@ -113,28 +113,18 @@ class ParkingZone:
         self.prev_exit_count = exit_c
         self.latest = reading
         self.last_received_monotonic = time.monotonic()
-        self.message_count += 1
 
     def period_entry_change(self) -> int:
-        if self.latest is None or self.first_entry_count is None:
-            return 0
-        return max(0, int(self.latest.telemetry["entry_count"]) - self.first_entry_count)
+        return 0 if self.latest is None or self.first_entry_count is None else max(0, int(self.latest.telemetry["entry_count"]) - self.first_entry_count)
 
     def period_exit_change(self) -> int:
-        if self.latest is None or self.first_exit_count is None:
-            return 0
-        return max(0, int(self.latest.telemetry["exit_count"]) - self.first_exit_count)
+        return 0 if self.latest is None or self.first_exit_count is None else max(0, int(self.latest.telemetry["exit_count"]) - self.first_exit_count)
 
     def status(self, stale_after_seconds: float) -> str:
-        if self.latest is None or self.last_received_monotonic is None:
-            return "unavailable"
-        age = time.monotonic() - self.last_received_monotonic
-        return "stale" if age > stale_after_seconds else "online"
+        return "unavailable" if self.latest is None or self.last_received_monotonic is None else ("stale" if time.monotonic() - self.last_received_monotonic > stale_after_seconds else "online")
 
     def age_seconds(self) -> float | None:
-        if self.last_received_monotonic is None:
-            return None
-        return round(max(0.0, time.monotonic() - self.last_received_monotonic), 1)
+        return None if self.last_received_monotonic is None else round(max(0.0, time.monotonic() - self.last_received_monotonic), 1)
 
     def to_dict(self, stale_after_seconds: float) -> dict[str, Any]:
         return {
