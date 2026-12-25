@@ -13,3 +13,4 @@
 4. **Build Docker Image:** Build `group02-smart-parking:$BUILD_NUMBER`.
 5. **Deploy Container:** Stop old container and start the new image only after tests pass.
 6. **Verify HTTP Availability:** `curl --fail http://127.0.0.1:5005/health` and `/api/zones` without requiring live MQTT messages.
+- Author: Sagdulayev Ogabek
