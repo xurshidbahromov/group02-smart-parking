@@ -11,11 +11,19 @@ import os
 from dataclasses import dataclass
 
 
+def _env_bool(name: str, default: bool) -> bool:
+    raw = os.environ.get(name)
+    if raw is None or raw == "":
+        return default
+    return raw.strip().lower() in ("1", "true", "yes", "on")
+
+
 @dataclass(frozen=True)
 class AppConfig:
     # MQTT broker configuration (set via environment variables — never commit credentials!)
     mqtt_broker: str = os.environ.get("MQTT_BROKER", "127.0.0.1")
     mqtt_port: int = int(os.environ.get("MQTT_PORT", "1883"))
+    mqtt_use_tls: bool = _env_bool("MQTT_USE_TLS", int(os.environ.get("MQTT_PORT", "1883")) == 8883)
     mqtt_username: str | None = os.environ.get("MQTT_USERNAME") or None
     mqtt_password: str | None = os.environ.get("MQTT_PASSWORD") or None
     mqtt_topic_prefix: str = os.environ.get("MQTT_TOPIC_PREFIX", "group02")
@@ -37,8 +45,8 @@ class AppConfig:
     nearly_full_pct: float = float(os.environ.get("NEARLY_FULL_PCT", "85.0"))
     critical_full_pct: float = float(os.environ.get("CRITICAL_FULL_PCT", "95.0"))
     excessive_queue_vehicles: int = int(os.environ.get("EXCESSIVE_QUEUE_VEHICLES", "8"))
-    max_wait_time_sec: float = float(os.environ.get("MAX_WAIT_TIME_SEC", "300.0"))
-    min_sensor_health_pct: float = float(os.environ.get("MIN_SENSOR_HEALTH_PCT", "75.0"))
+    max_dwell_minutes: float = float(os.environ.get("MAX_DWELL_MINUTES", "90.0"))
+    min_sensor_battery_pct: float = float(os.environ.get("MIN_SENSOR_BATTERY_PCT", "25.0"))
     stale_after_seconds: float = float(os.environ.get("STALE_AFTER_SECONDS", "10.0"))
 
     def to_public_dict(self) -> dict:
@@ -46,14 +54,15 @@ class AppConfig:
         return {
             "mqtt_broker": self.mqtt_broker,
             "mqtt_port": self.mqtt_port,
+            "mqtt_use_tls": self.mqtt_use_tls,
             "mqtt_topic_prefix": self.mqtt_topic_prefix,
             "db_backend": self.db_backend,
             "thresholds": {
                 "nearly_full_pct": self.nearly_full_pct,
                 "critical_full_pct": self.critical_full_pct,
                 "excessive_queue_vehicles": self.excessive_queue_vehicles,
-                "max_wait_time_sec": self.max_wait_time_sec,
-                "min_sensor_health_pct": self.min_sensor_health_pct,
+                "max_dwell_minutes": self.max_dwell_minutes,
+                "min_sensor_battery_pct": self.min_sensor_battery_pct,
                 "stale_after_seconds": self.stale_after_seconds,
             },
         }
@@ -61,9 +70,11 @@ class AppConfig:
 
 def load_config() -> AppConfig:
     """Create a fresh AppConfig reading current environment variables."""
+    port = int(os.environ.get("MQTT_PORT", "1883"))
     return AppConfig(
         mqtt_broker=os.environ.get("MQTT_BROKER", "127.0.0.1"),
-        mqtt_port=int(os.environ.get("MQTT_PORT", "1883")),
+        mqtt_port=port,
+        mqtt_use_tls=_env_bool("MQTT_USE_TLS", port == 8883),
         mqtt_username=os.environ.get("MQTT_USERNAME") or None,
         mqtt_password=os.environ.get("MQTT_PASSWORD") or None,
         mqtt_topic_prefix=os.environ.get("MQTT_TOPIC_PREFIX", "group02"),
@@ -79,7 +90,7 @@ def load_config() -> AppConfig:
         nearly_full_pct=float(os.environ.get("NEARLY_FULL_PCT", "85.0")),
         critical_full_pct=float(os.environ.get("CRITICAL_FULL_PCT", "95.0")),
         excessive_queue_vehicles=int(os.environ.get("EXCESSIVE_QUEUE_VEHICLES", "8")),
-        max_wait_time_sec=float(os.environ.get("MAX_WAIT_TIME_SEC", "300.0")),
-        min_sensor_health_pct=float(os.environ.get("MIN_SENSOR_HEALTH_PCT", "75.0")),
+        max_dwell_minutes=float(os.environ.get("MAX_DWELL_MINUTES", "90.0")),
+        min_sensor_battery_pct=float(os.environ.get("MIN_SENSOR_BATTERY_PCT", "25.0")),
         stale_after_seconds=float(os.environ.get("STALE_AFTER_SECONDS", "10.0")),
     )

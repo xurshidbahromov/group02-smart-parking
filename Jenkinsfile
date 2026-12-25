@@ -14,9 +14,10 @@ pipeline {
         DOCKER_CLI = '/Applications/Docker.app/Contents/Resources/bin/docker'
         IMAGE_NAME = 'group02-smart-parking'
         CONTAINER_NAME = 'group02-smart-parking-app'
-        HOST_PORT = '5005'
-        MQTT_BROKER = '192.168.232.253'
-        MQTT_PORT = '1883'
+        HOST_PORT = '5006'
+        MQTT_BROKER = 'mqtt.digi2t.uz'
+        MQTT_PORT = '8883'
+        MQTT_USE_TLS = 'true'
         MQTT_TOPIC_PREFIX = 'group02'
     }
 
@@ -39,7 +40,7 @@ pipeline {
                           run.py agent.py \
                           app/__init__.py app/schema.py app/config.py app/models.py \
                           app/analytics.py app/database.py app/mqtt_client.py \
-                          app/plots.py app/web.py \
+                          app/plots.py app/web.py app/rag_stats.py \
                           tests/conftest.py tests/test_mqtt.py tests/test_analytics.py tests/test_web.py
                       '
                 '''
@@ -79,6 +80,7 @@ pipeline {
                       -p "127.0.0.1:$HOST_PORT:5000" \
                       -e "MQTT_BROKER=$MQTT_BROKER" \
                       -e "MQTT_PORT=$MQTT_PORT" \
+                      -e "MQTT_USE_TLS=$MQTT_USE_TLS" \
                       -e "MQTT_TOPIC_PREFIX=$MQTT_TOPIC_PREFIX" \
                       -e "DB_BACKEND=sqlite" \
                       -e "SQLITE_PATH=/tmp/smart_parking_g2.db" \

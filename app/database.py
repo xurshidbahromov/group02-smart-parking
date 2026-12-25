@@ -182,12 +182,12 @@ class ParkingDatabase:
             t["capacity"],
             t["occupied_spaces"],
             t["free_spaces"],
-            t["occupancy_pct"],
-            t["gate_status"],
-            t["waiting_vehicles"],
-            t["entry_count"],
-            t["exit_count"],
-            t["avg_wait_time_sec"],
+            t["occupancy_percent"],
+            "OPEN" if t["gate_open"] else "CLOSED",
+            t["queue_length"],
+            t["entries_total"],
+            t["exits_total"],
+            t["average_dwell_minutes"],
             json.dumps(t),
         )
 

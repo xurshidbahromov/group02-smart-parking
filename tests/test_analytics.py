@@ -1,78 +1,107 @@
-"""Offline Pytest tests for Flask web availability, JSON APIs, and Matplotlib charts.
+"""Offline Pytest tests for Group 2 Smart Parking analytics & alert rules.
 
-Author: Rustamov Azizbek (Pytest QA)
+Author: Rustamov Azizbek & Barkamol Olimov
 """
 
 from __future__ import annotations
 
 from tests.conftest import make_payload_bytes
 
-PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
 
-
-def test_flask_dashboard_and_health_without_live_mqtt(client):
-    """Test 10: Dashboard '/' and '/health' return HTTP 200 even with zero sensor data."""
-    r_home = client.get("/")
-    assert r_home.status_code == 200
-    assert b"Smart Parking Management" in r_home.data
-
-    r_health = client.get("/health")
-    assert r_health.status_code == 200
-    body = r_health.get_json()
-    assert body["status"] == "ok"
-    assert body["service"] == "group02-smart-parking"
-
-
-def test_api_zones_and_status_json_responses(client, processor):
-    """Test 11: /api/zones and /api/status return structured JSON with 12 telemetry fields."""
+def test_overall_occupancy_and_cumulative_entry_exit_changes(parking_app, processor):
+    """Test 6: Computes overall occupancy across 3 zones and cumulative entry/exit deltas."""
     processor.handle_raw_message(
         "group02/parking/zone01",
-        make_payload_bytes(device_id="zone01", seq=1, capacity=100, occupied=90, waiting_vehicles=9),
+        make_payload_bytes(device_id="zone01", seq=1, capacity=50, occupied=25, entries_total=100, exits_total=80),
     )
-
-    r_zones = client.get("/api/zones")
-    assert r_zones.status_code == 200
-    data = r_zones.get_json()
-    assert "summary" in data and "zones" in data and "thresholds" in data
-    assert data["summary"]["overall_occupancy_pct"] == 90.0
-    assert len(data["zones"]["zone01"]["latest"]["telemetry"]) == 12
-
-    r_status = client.get("/api/status")
-    assert r_status.status_code == 200
-    status_data = r_status.get_json()
-    assert status_data["total_messages"] == 1
-    assert len(status_data["telemetry_schema"]) == 12
-
-
-def test_api_events_returns_recorded_alerts(client, processor):
-    """Test 12: /api/events returns abnormal alert history filtered by device."""
     processor.handle_raw_message(
         "group02/parking/zone01",
-        make_payload_bytes(device_id="zone01", seq=1, capacity=100, occupied=90, waiting_vehicles=10),
+        make_payload_bytes(device_id="zone01", seq=2, capacity=50, occupied=35, entries_total=112, exits_total=82),
     )
     processor.handle_raw_message(
         "group02/parking/zone02",
-        make_payload_bytes(device_id="zone02", seq=1, capacity=100, occupied=40, gate_status="FAULT"),
+        make_payload_bytes(device_id="zone02", seq=1, capacity=100, occupied=65, entries_total=200, exits_total=140),
     )
 
-    r_all = client.get("/api/events")
-    assert r_all.status_code == 200
-    assert r_all.get_json()["count"] >= 3
+    state = parking_app.extensions["parking"]["state"]
+    analytics = parking_app.extensions["parking"]["analytics"]
+    summary = analytics.compute_overall_summary(state.get_zones_snapshot())
 
-    r_z2 = client.get("/api/events?device=zone02")
-    assert r_z2.status_code == 200
-    z2_events = r_z2.get_json()["events"]
-    assert len(z2_events) == 1
-    assert z2_events[0]["event_type"] == "GATE_FAULT"
+    assert summary["total_capacity"] == 150
+    assert summary["total_occupied"] == 100
+    assert summary["total_free"] == 50
+    assert summary["overall_occupancy_pct"] == 66.67
+    assert summary["period_entry_change"] == 12
+    assert summary["period_exit_change"] == 2
+    assert summary["net_vehicle_flow"] == 10
+    assert summary["busiest_zone"] == "zone01"
 
 
-def test_matplotlib_historical_plots_empty_and_populated(client, processor):
-    """Test 13: Both Matplotlib PNG endpoints work when empty and with filtered readings."""
-    # Empty database must still render valid PNGs cleanly
-    for url in ("/api/plots/occupancy.png", "/api/plots/queue_flow.png"):
-        resp = client.get(url)
-        assert resp.status_code == 200
-        assert resp.mimetype == "image/png"
-        assert len(resp.data) > 1000
+def test_nearly_full_and_excessive_queue_alerts(parking_app, processor):
+    """Test 7: Triggers NEARLY_FULL and EXCESSIVE_QUEUE warnings on threshold breach."""
+    res = processor.handle_raw_message(
+        "group02/parking/zone02",
+        make_payload_bytes(
+            device_id="zone02",
+            seq=1,
+            capacity=100,
+            occupied=88,
+            queue_length=10,
+            gate_open=True,
+        ),
+    )
+    assert res["accepted"] is True
+    assert res["events_triggered"] == 2
 
-'''This file has been updated to be more casual and readable.'''
+    events = parking_app.extensions["parking"]["state"].get_events_snapshot()
+    types = {e["event_type"] for e in events}
+    assert types == {"NEARLY_FULL", "EXCESSIVE_QUEUE"}
+
+
+def test_critical_full_gate_blocked_and_low_battery_alerts(parking_app, processor):
+    """Test 8: Triggers CRITICAL_FULL, GATE_BLOCKED, LONG_DWELL, and LOW_SENSOR_BATTERY."""
+    res = processor.handle_raw_message(
+        "group02/parking/zone01",
+        make_payload_bytes(
+            device_id="zone01",
+            seq=1,
+            capacity=50,
+            occupied=50,
+            queue_length=14,
+            gate_open=False,
+            average_dwell_minutes=95.0,
+            sensor_battery_percent=18.5,
+        ),
+    )
+    assert res["accepted"] is True
+    assert res["events_triggered"] == 5
+
+    events = parking_app.extensions["parking"]["state"].get_events_snapshot()
+    types = {e["event_type"] for e in events}
+    assert types == {
+        "CRITICAL_FULL",
+        "EXCESSIVE_QUEUE",
+        "LONG_DWELL",
+        "GATE_BLOCKED",
+        "LOW_SENSOR_BATTERY",
+    }
+
+
+def test_normal_reading_triggers_no_alerts(parking_app, processor):
+    """Test 9: Healthy normal reading triggers zero abnormal events."""
+    res = processor.handle_raw_message(
+        "group02/parking/zone03",
+        make_payload_bytes(
+            device_id="zone03",
+            seq=1,
+            capacity=70,
+            occupied=35,
+            queue_length=1,
+            gate_open=True,
+            average_dwell_minutes=30.0,
+            sensor_battery_percent=85.0,
+        ),
+    )
+    assert res["accepted"] is True
+    assert res["events_triggered"] == 0
+    assert parking_app.extensions["parking"]["state"].get_events_snapshot() == []

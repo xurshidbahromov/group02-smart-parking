@@ -25,11 +25,11 @@ class ParkingAnalytics:
         """Inspect a validated reading and return any triggered abnormal events."""
         events: list[ParkingEvent] = []
         t = reading.telemetry
-        occ_pct = float(t["occupancy_pct"])
-        queue_len = int(t["waiting_vehicles"])
-        wait_sec = float(t["avg_wait_time_sec"])
-        gate = str(t["gate_status"]).upper()
-        health = float(t["sensor_health_pct"])
+        occ_pct = float(t["occupancy_percent"])
+        queue_len = int(t["queue_length"])
+        dwell_min = float(t["average_dwell_minutes"])
+        gate_open = bool(t["gate_open"])
+        battery = float(t["sensor_battery_percent"])
 
         # 1. Occupancy alerts (Critical vs Nearly Full)
         if occ_pct >= self.config.critical_full_pct:
@@ -69,6 +69,7 @@ class ParkingAnalytics:
                 )
             )
 
+        # 2. Excessive queue alert
         if queue_len >= self.config.excessive_queue_vehicles:
             events.append(
                 ParkingEvent(
@@ -88,58 +89,59 @@ class ParkingAnalytics:
                 )
             )
 
-        # 3. Long average wait time alert
-        if wait_sec >= self.config.max_wait_time_sec:
+        # 3. Long average dwell time alert
+        if dwell_min >= self.config.max_dwell_minutes:
             events.append(
                 ParkingEvent(
                     device_id=reading.device_id,
                     topic=reading.topic,
-                    event_type="LONG_WAIT",
+                    event_type="LONG_DWELL",
                     severity="WARNING",
                     message=(
-                        f"{reading.device_id} high average wait time "
-                        f"({wait_sec:.1f}s >= {self.config.max_wait_time_sec:.1f}s)"
+                        f"{reading.device_id} high average dwell time "
+                        f"({dwell_min:.1f} min >= {self.config.max_dwell_minutes:.1f} min)"
                     ),
-                    metric_value=wait_sec,
-                    threshold_value=self.config.max_wait_time_sec,
+                    metric_value=dwell_min,
+                    threshold_value=self.config.max_dwell_minutes,
                     timestamp=reading.timestamp,
                     run_id=reading.run_id,
                     sequence_number=reading.sequence_number,
                 )
             )
 
-        if gate == "FAULT":
+        # 4. Gate blocked / closed under excessive queue
+        if (not gate_open) and queue_len >= self.config.excessive_queue_vehicles:
             events.append(
                 ParkingEvent(
                     device_id=reading.device_id,
                     topic=reading.topic,
-                    event_type="GATE_FAULT",
+                    event_type="GATE_BLOCKED",
                     severity="CRITICAL",
                     message=(
-                        f"{reading.device_id} gate reported FAULT state"
+                        f"{reading.device_id} gate CLOSED with {queue_len} vehicles waiting"
                     ),
-                    metric_value=gate,
-                    threshold_value="OPEN/CLOSED",
+                    metric_value="CLOSED",
+                    threshold_value="OPEN",
                     timestamp=reading.timestamp,
                     run_id=reading.run_id,
                     sequence_number=reading.sequence_number,
                 )
             )
 
-        # 5. Low sensor health alert
-        if health < self.config.min_sensor_health_pct:
+        # 5. Low sensor battery alert
+        if battery < self.config.min_sensor_battery_pct:
             events.append(
                 ParkingEvent(
                     device_id=reading.device_id,
                     topic=reading.topic,
-                    event_type="LOW_SENSOR_HEALTH",
+                    event_type="LOW_SENSOR_BATTERY",
                     severity="WARNING",
                     message=(
-                        f"{reading.device_id} sensor health degraded "
-                        f"({health:.1f}% < {self.config.min_sensor_health_pct:.1f}%)"
+                        f"{reading.device_id} sensor battery low "
+                        f"({battery:.1f}% < {self.config.min_sensor_battery_pct:.1f}%)"
                     ),
-                    metric_value=health,
-                    threshold_value=self.config.min_sensor_health_pct,
+                    metric_value=battery,
+                    threshold_value=self.config.min_sensor_battery_pct,
                     timestamp=reading.timestamp,
                     run_id=reading.run_id,
                     sequence_number=reading.sequence_number,
@@ -179,11 +181,11 @@ class ParkingAnalytics:
             total_capacity += int(t["capacity"])
             total_occupied += int(t["occupied_spaces"])
             total_free += int(t["free_spaces"])
-            total_waiting += int(t["waiting_vehicles"])
+            total_waiting += int(t["queue_length"])
             total_period_entries += int(zone.get("period_entry_change", 0))
             total_period_exits += int(zone.get("period_exit_change", 0))
 
-            occ_pct = float(t["occupancy_pct"])
+            occ_pct = float(t["occupancy_percent"])
             if occ_pct > busiest_pct:
                 busiest_pct = occ_pct
                 busiest_zone = dev_id

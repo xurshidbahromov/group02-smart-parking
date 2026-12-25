@@ -11,6 +11,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+import ssl
 from typing import Any
 
 import paho.mqtt.client as mqtt
@@ -111,6 +112,8 @@ class SmartParkingMQTTClient:
             callback_api_version=mqtt.CallbackAPIVersion.VERSION2,
             client_id=f"group02-smart-parking-{os.getpid()}",
         )
+        if config.mqtt_use_tls:
+            self._client.tls_set(cert_reqs=ssl.CERT_REQUIRED)
         if config.mqtt_username:
             self._client.username_pw_set(config.mqtt_username, config.mqtt_password)
 

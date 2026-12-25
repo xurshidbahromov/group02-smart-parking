@@ -74,7 +74,7 @@ def test_missing_required_fields_rejected(parking_app, processor):
 
     # Missing telemetry field
     incomplete = make_payload(device_id="zone02", seq=1)
-    del incomplete["waiting_vehicles"]
+    del incomplete["queue_length"]
     r1 = processor.handle_raw_message(topic, json.dumps(incomplete))
     assert r1["accepted"] is False
     assert r1["reason"] == "malformed_payload"

@@ -497,19 +497,20 @@ const FIELD_DEFS = [
   ["capacity", "Capacity", ""],
   ["occupied_spaces", "Occupied", ""],
   ["free_spaces", "Free", ""],
-  ["occupancy_pct", "Occupancy", "%"],
-  ["gate_status", "Gate", ""],
-  ["waiting_vehicles", "Queue", "veh"],
-  ["entry_count", "Entries", ""],
-  ["exit_count", "Exits", ""],
-  ["avg_wait_time_sec", "Avg wait", "s"],
-  ["barrier_cycles", "Cycles", ""],
-  ["ambient_temp_c", "Ambient", "°C"],
-  ["sensor_health_pct", "Health", "%"]
+  ["occupancy_percent", "Occupancy", "%"],
+  ["gate_open", "Gate", ""],
+  ["queue_length", "Queue", "veh"],
+  ["entries_total", "Entries", ""],
+  ["exits_total", "Exits", ""],
+  ["average_dwell_minutes", "Avg dwell", "min"],
+  ["vehicle_distance_cm", "Distance", "cm"],
+  ["ambient_light_lux", "Light", "lux"],
+  ["sensor_battery_percent", "Battery", "%"]
 ];
 
-function fmtVal(val, unit) {
+function fmtVal(val, unit, key) {
   if (val === undefined || val === null) return "—";
+  if (key === "gate_open") return val ? "OPEN" : "CLOSED";
   return unit ? `${val} ${unit}` : `${val}`;
 }
 
@@ -526,14 +527,17 @@ function renderZones(zones, thresholds) {
     const z = zones[devId];
     const latest = z.latest;
     const t = latest ? latest.telemetry : {};
-    const pct = latest ? Number(t.occupancy_pct || 0) : 0;
+    const pct = latest ? Number(t.occupancy_percent || 0) : 0;
     const barClass = pct >= thresholds.critical_full_pct ? "crit" : (pct >= thresholds.nearly_full_pct ? "warn" : "");
     const statusLabel = z.status === "online"
       ? `Online ${z.age_seconds}s`
       : (z.status === "stale" ? `Stale ${z.age_seconds}s` : "Offline");
 
-    const gate = (t.gate_status || "").toUpperCase();
-    const gateHtml = gate ? `<span class="tag ${gate === "FAULT" ? "fault" : ""}">${gate.toLowerCase()}</span>` : "";
+    const gateOpen = latest ? Boolean(t.gate_open) : null;
+    const gateBlocked = gateOpen === false && Number(t.queue_length || 0) >= thresholds.excessive_queue_vehicles;
+    const gateHtml = gateOpen === null
+      ? ""
+      : `<span class="tag ${gateBlocked ? "fault" : ""}">${gateOpen ? "open" : "closed"}</span>`;
 
     return `
       <article class="box zone-card">
@@ -557,11 +561,12 @@ function renderZones(zones, thresholds) {
         <div class="fields">
           ${FIELD_DEFS.map(([k, label, unit]) => {
             let cls = "";
-            if (k === "waiting_vehicles" && Number(t[k]) >= thresholds.excessive_queue_vehicles) cls = "warn";
-            if (k === "gate_status" && gate === "FAULT") cls = "crit";
-            if (k === "occupancy_pct" && pct >= thresholds.critical_full_pct) cls = "crit";
-            else if (k === "occupancy_pct" && pct >= thresholds.nearly_full_pct) cls = "warn";
-            return `<div class="row"><span class="k">${label}</span><span class="v ${cls}">${fmtVal(t[k], unit)}</span></div>`;
+            if (k === "queue_length" && Number(t[k]) >= thresholds.excessive_queue_vehicles) cls = "warn";
+            if (k === "gate_open" && gateBlocked) cls = "crit";
+            if (k === "sensor_battery_percent" && latest && Number(t[k]) < thresholds.min_sensor_battery_pct) cls = "warn";
+            if (k === "occupancy_percent" && pct >= thresholds.critical_full_pct) cls = "crit";
+            else if (k === "occupancy_percent" && pct >= thresholds.nearly_full_pct) cls = "warn";
+            return `<div class="row"><span class="k">${label}</span><span class="v ${cls}">${fmtVal(t[k], unit, k)}</span></div>`;
           }).join("")}
         </div>
 

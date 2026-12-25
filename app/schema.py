@@ -21,14 +21,12 @@ DEVICE_TOPICS: dict[str, str] = {
 
 TOPIC_TO_DEVICE: dict[str, str] = {topic: dev for dev, topic in DEVICE_TOPICS.items()}
 
-VALID_GATE_STATUSES: tuple[str, ...] = ("OPEN", "CLOSED", "FAULT")
-
-# 5 required shared metadata fields from the Project Work specification
+# 5 required shared metadata fields from the official MQTT Data Dictionary
 REQUIRED_METADATA_FIELDS: tuple[str, ...] = (
     "device_id",
     "timestamp",
     "run_id",
-    "sequence_number",
+    "sequence",
     "synthetic",
 )
 
@@ -44,20 +42,20 @@ class FieldSpec:
     allowed_values: tuple[str, ...] | None = None
 
 
-# 12 Smart Parking telemetry fields per simulated device
+# 12 Smart Parking telemetry fields matching mqtt.digi2t.uz:8883 (group02/parking/zone01..03)
 TELEMETRY_FIELDS: tuple[FieldSpec, ...] = (
     FieldSpec("capacity", "Total Capacity", "spaces", "int", min_value=1, max_value=10000),
     FieldSpec("occupied_spaces", "Occupied Spaces", "spaces", "int", min_value=0, max_value=10000),
     FieldSpec("free_spaces", "Free Spaces", "spaces", "int", min_value=0, max_value=10000),
-    FieldSpec("occupancy_pct", "Occupancy Rate", "%", "float", min_value=0.0, max_value=100.0),
-    FieldSpec("gate_status", "Gate Status", "", "str", allowed_values=VALID_GATE_STATUSES),
-    FieldSpec("waiting_vehicles", "Waiting Vehicles", "vehicles", "int", min_value=0, max_value=500),
-    FieldSpec("entry_count", "Cumulative Entries", "vehicles", "int", min_value=0),
-    FieldSpec("exit_count", "Cumulative Exits", "vehicles", "int", min_value=0),
-    FieldSpec("avg_wait_time_sec", "Avg Wait Time", "s", "float", min_value=0.0, max_value=7200.0),
-    FieldSpec("barrier_cycles", "Barrier Cycles", "cycles", "int", min_value=0),
-    FieldSpec("ambient_temp_c", "Ambient Temperature", "°C", "float", min_value=-40.0, max_value=80.0),
-    FieldSpec("sensor_health_pct", "Sensor Health", "%", "float", min_value=0.0, max_value=100.0),
+    FieldSpec("occupancy_percent", "Occupancy Rate", "%", "float", min_value=0.0, max_value=100.0),
+    FieldSpec("entries_total", "Cumulative Entries", "vehicles", "int", min_value=0),
+    FieldSpec("exits_total", "Cumulative Exits", "vehicles", "int", min_value=0),
+    FieldSpec("vehicle_distance_cm", "Vehicle Distance", "cm", "float", min_value=0.0, max_value=1000.0),
+    FieldSpec("average_dwell_minutes", "Avg Dwell Time", "min", "float", min_value=0.0, max_value=10000.0),
+    FieldSpec("gate_open", "Gate Open", "", "bool"),
+    FieldSpec("sensor_battery_percent", "Sensor Battery", "%", "float", min_value=0.0, max_value=100.0),
+    FieldSpec("ambient_light_lux", "Ambient Light", "lux", "float", min_value=0.0, max_value=200000.0),
+    FieldSpec("queue_length", "Queue Length", "vehicles", "int", min_value=0, max_value=500),
 )
 
 TELEMETRY_FIELD_MAP: dict[str, FieldSpec] = {f.key: f for f in TELEMETRY_FIELDS}
@@ -96,6 +94,10 @@ def _coerce_and_validate_field(spec: FieldSpec, raw_val: Any) -> Any:
         if isinstance(raw_val, bool) or not isinstance(raw_val, (int, float)):
             raise ValueError(f"Field '{spec.key}' must be numeric, got {type(raw_val).__name__}.")
         val = round(float(raw_val), 2)
+    elif spec.field_type == "bool":
+        if not isinstance(raw_val, bool):
+            raise ValueError(f"Field '{spec.key}' must be a boolean, got {type(raw_val).__name__}.")
+        return raw_val
     elif spec.field_type == "str":
         if not isinstance(raw_val, str) or not raw_val.strip():
             raise ValueError(f"Field '{spec.key}' must be a non-empty string.")
@@ -125,8 +127,12 @@ def validate_parking_payload(topic: str, payload: dict[str, Any]) -> tuple[dict[
     if not isinstance(payload, dict) or not payload:
         raise ValueError("Payload must be a non-empty JSON object.")
 
-    # Validate shared metadata
-    missing_meta = [k for k in REQUIRED_METADATA_FIELDS if k not in payload]
+    # Validate shared metadata (accept official "sequence" or alias "sequence_number")
+    seq_key = "sequence" if "sequence" in payload else ("sequence_number" if "sequence_number" in payload else None)
+    missing_meta = [
+        k for k in REQUIRED_METADATA_FIELDS
+        if (k != "sequence" and k not in payload) or (k == "sequence" and seq_key is None)
+    ]
     if missing_meta:
         raise ValueError(f"Missing required metadata fields: {', '.join(missing_meta)}")
 
@@ -142,9 +148,9 @@ def validate_parking_payload(topic: str, payload: dict[str, Any]) -> tuple[dict[
     if not isinstance(run_id, str) or not run_id.strip():
         raise ValueError("Metadata 'run_id' must be a non-empty string.")
 
-    seq = payload["sequence_number"]
+    seq = payload[seq_key]
     if isinstance(seq, bool) or not isinstance(seq, int) or seq < 0:
-        raise ValueError("Metadata 'sequence_number' must be a non-negative integer.")
+        raise ValueError("Metadata 'sequence' must be a non-negative integer.")
 
     synthetic = payload["synthetic"]
     if not isinstance(synthetic, bool):

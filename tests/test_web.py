@@ -27,7 +27,7 @@ def test_api_zones_and_status_json_responses(client, processor):
     """Test 11: /api/zones and /api/status return structured JSON with 12 telemetry fields."""
     processor.handle_raw_message(
         "group02/parking/zone01",
-        make_payload_bytes(device_id="zone01", seq=1, capacity=100, occupied=90, waiting_vehicles=9),
+        make_payload_bytes(device_id="zone01", seq=1, capacity=100, occupied=90, queue_length=9),
     )
 
     r_zones = client.get("/api/zones")
@@ -48,22 +48,21 @@ def test_api_events_returns_recorded_alerts(client, processor):
     """Test 12: /api/events returns abnormal alert history filtered by device."""
     processor.handle_raw_message(
         "group02/parking/zone01",
-        make_payload_bytes(device_id="zone01", seq=1, capacity=100, occupied=90, waiting_vehicles=10),
+        make_payload_bytes(device_id="zone01", seq=1, capacity=100, occupied=90, queue_length=10, gate_open=True),
     )
     processor.handle_raw_message(
         "group02/parking/zone02",
-        make_payload_bytes(device_id="zone02", seq=1, capacity=100, occupied=40, gate_status="FAULT"),
+        make_payload_bytes(device_id="zone02", seq=1, capacity=100, occupied=40, queue_length=9, gate_open=False),
     )
 
     r_all = client.get("/api/events")
     assert r_all.status_code == 200
-    assert r_all.get_json()["count"] >= 3
+    assert r_all.get_json()["count"] >= 4
 
     r_z2 = client.get("/api/events?device=zone02")
     assert r_z2.status_code == 200
-    z2_events = r_z2.get_json()["events"]
-    assert len(z2_events) == 1
-    assert z2_events[0]["event_type"] == "GATE_FAULT"
+    z2_types = {e["event_type"] for e in r_z2.get_json()["events"]}
+    assert "GATE_BLOCKED" in z2_types
 
 
 def test_matplotlib_historical_plots_empty_and_populated(client, processor):
@@ -83,9 +82,9 @@ def test_matplotlib_historical_plots_empty_and_populated(client, processor):
                 device_id="zone01",
                 seq=seq,
                 occupied=50 + seq * 5,
-                waiting_vehicles=seq * 2,
-                entry_count=100 + seq * 3,
-                exit_count=60 + seq,
+                queue_length=seq * 2,
+                entries_total=100 + seq * 3,
+                exits_total=60 + seq,
             ),
         )
 

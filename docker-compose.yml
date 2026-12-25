@@ -40,8 +40,9 @@ services:
     container_name: group02-smart-parking
     restart: unless-stopped
     environment:
-      MQTT_BROKER: "${MQTT_BROKER:-host.docker.internal}"
-      MQTT_PORT: "${MQTT_PORT:-1883}"
+      MQTT_BROKER: "${MQTT_BROKER:-mqtt.digi2t.uz}"
+      MQTT_PORT: "${MQTT_PORT:-8883}"
+      MQTT_USE_TLS: "${MQTT_USE_TLS:-true}"
       MQTT_USERNAME: "${MQTT_USERNAME:-}"
       MQTT_PASSWORD: "${MQTT_PASSWORD:-}"
       MQTT_TOPIC_PREFIX: "group02"
@@ -54,6 +55,8 @@ services:
       NEARLY_FULL_PCT: "${NEARLY_FULL_PCT:-85.0}"
       CRITICAL_FULL_PCT: "${CRITICAL_FULL_PCT:-95.0}"
       EXCESSIVE_QUEUE_VEHICLES: "${EXCESSIVE_QUEUE_VEHICLES:-8}"
+      MAX_DWELL_MINUTES: "${MAX_DWELL_MINUTES:-90.0}"
+      MIN_SENSOR_BATTERY_PCT: "${MIN_SENSOR_BATTERY_PCT:-25.0}"
     ports:
       - "127.0.0.1:5005:5000"
     depends_on:

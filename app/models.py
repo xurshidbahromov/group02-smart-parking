@@ -96,8 +96,8 @@ class ParkingZone:
         self.last_exit_delta: int = 0
 
     def update(self, reading: ParkingReading) -> None:
-        entry = int(reading.telemetry["entry_count"])
-        exit_c = int(reading.telemetry["exit_count"])
+        entry = int(reading.telemetry["entries_total"])
+        exit_c = int(reading.telemetry["exits_total"])
 
         if self.first_entry_count is None:
             self.first_entry_count = entry
@@ -116,10 +116,10 @@ class ParkingZone:
         self.message_count += 1
 
     def period_entry_change(self) -> int:
-        return 0 if self.latest is None or self.first_entry_count is None else max(0, int(self.latest.telemetry["entry_count"]) - self.first_entry_count)
+        return 0 if self.latest is None or self.first_entry_count is None else max(0, int(self.latest.telemetry["entries_total"]) - self.first_entry_count)
 
     def period_exit_change(self) -> int:
-        return 0 if self.latest is None or self.first_exit_count is None else max(0, int(self.latest.telemetry["exit_count"]) - self.first_exit_count)
+        return 0 if self.latest is None or self.first_exit_count is None else max(0, int(self.latest.telemetry["exits_total"]) - self.first_exit_count)
 
     def status(self, stale_after_seconds: float) -> str:
         return "unavailable" if self.latest is None or self.last_received_monotonic is None else ("stale" if time.monotonic() - self.last_received_monotonic > stale_after_seconds else "online")
